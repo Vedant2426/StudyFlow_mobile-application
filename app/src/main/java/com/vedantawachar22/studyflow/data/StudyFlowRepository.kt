@@ -1,0 +1,149 @@
+package com.vedantawachar22.studyflow.data
+
+import android.content.Context
+import com.vedantawachar22.studyflow.alarm.AlarmScheduler
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+class StudyFlowRepository(context: Context) {
+    private val appContext = context.applicationContext
+    private val db = StudyFlowDatabase(appContext)
+    val prefs = PreferencesStore(appContext)
+
+    private val _tasks = MutableStateFlow<List<TaskItem>>(emptyList())
+    val tasks: StateFlow<List<TaskItem>> = _tasks.asStateFlow()
+
+    private val _classes = MutableStateFlow<List<ClassSession>>(emptyList())
+    val classes: StateFlow<List<ClassSession>> = _classes.asStateFlow()
+
+    private val _studySessions = MutableStateFlow<List<StudySession>>(emptyList())
+    val studySessions: StateFlow<List<StudySession>> = _studySessions.asStateFlow()
+
+    private val _themeMode = MutableStateFlow(prefs.getThemeMode())
+    val themeMode: StateFlow<ThemeMode> = _themeMode.asStateFlow()
+
+    private val _leadMinutes = MutableStateFlow(prefs.getLeadMinutes())
+    val leadMinutes: StateFlow<Int> = _leadMinutes.asStateFlow()
+
+    init {
+        reloadAll()
+    }
+
+    fun reloadAll() {
+        _tasks.value = db.getAllTasks()
+        _classes.value = db.getAllClasses()
+        _studySessions.value = db.getAllStudySessions()
+    }
+
+    // ---- Theme & Settings ----
+
+    fun setThemeMode(mode: ThemeMode) {
+        prefs.setThemeMode(mode)
+        _themeMode.value = mode
+    }
+
+    fun setLeadMinutes(minutes: Int) {
+        prefs.setLeadMinutes(minutes)
+        _leadMinutes.value = minutes
+        rescheduleAllAlarms()
+    }
+
+    // ---- Tasks ----
+
+    fun addTask(task: TaskItem) {
+        db.insertTask(task)
+        _tasks.value = db.getAllTasks()
+    }
+
+    fun updateTask(task: TaskItem) {
+        db.updateTask(task)
+        _tasks.value = db.getAllTasks()
+    }
+
+    fun toggleTaskCompletion(task: TaskItem) {
+        db.updateTask(task.copy(completed = !task.completed))
+        _tasks.value = db.getAllTasks()
+    }
+
+    fun deleteTask(id: Long) {
+        db.deleteTask(id)
+        _tasks.value = db.getAllTasks()
+    }
+
+    // ---- Classes & Alarms ----
+
+    fun addClass(cls: ClassSession) {
+        val id = db.insertClass(cls)
+        val saved = cls.copy(id = id)
+        _classes.value = db.getAllClasses()
+        AlarmScheduler.scheduleClassAlarms(appContext, saved, _leadMinutes.value)
+    }
+
+    fun importClasses(classesToImport: List<ClassSession>, replaceExisting: Boolean) {
+        if (replaceExisting) {
+            for (old in _classes.value) {
+                AlarmScheduler.cancelClassAlarms(appContext, old)
+            }
+            db.clearAllClasses()
+        }
+        val ids = db.insertClassesBatch(classesToImport)
+        classesToImport.forEachIndexed { index, cls ->
+            val saved = cls.copy(id = ids[index])
+            AlarmScheduler.scheduleClassAlarms(appContext, saved, _leadMinutes.value)
+        }
+        _classes.value = db.getAllClasses()
+    }
+
+    fun updateClass(cls: ClassSession) {
+        val previous = _classes.value.firstOrNull { it.id == cls.id }
+        if (previous != null) {
+            AlarmScheduler.cancelClassAlarms(appContext, previous)
+        }
+        db.updateClass(cls)
+        _classes.value = db.getAllClasses()
+        AlarmScheduler.scheduleClassAlarms(appContext, cls, _leadMinutes.value)
+    }
+
+    fun deleteClass(cls: ClassSession) {
+        AlarmScheduler.cancelClassAlarms(appContext, cls)
+        db.deleteClass(cls.id)
+        _classes.value = db.getAllClasses()
+    }
+
+    fun clearAllClasses() {
+        for (cls in _classes.value) {
+            AlarmScheduler.cancelClassAlarms(appContext, cls)
+        }
+        db.clearAllClasses()
+        _classes.value = emptyList()
+    }
+
+    fun rescheduleAllAlarms() {
+        val lead = prefs.getLeadMinutes()
+        for (cls in db.getAllClasses()) {
+            AlarmScheduler.cancelClassAlarms(appContext, cls)
+            if (cls.alarmEnabled) {
+                AlarmScheduler.scheduleClassAlarms(appContext, cls, lead)
+            }
+        }
+    }
+
+    // ---- Study sessions ----
+
+    fun addStudySession(session: StudySession) {
+        if (session.durationMinutes < 1) return
+        db.insertStudySession(session)
+        _studySessions.value = db.getAllStudySessions()
+    }
+
+    fun deleteStudySession(id: Long) {
+        db.deleteStudySession(id)
+        _studySessions.value = db.getAllStudySessions()
+    }
+
+    fun clearStudyHistory() {
+        db.clearStudyHistory()
+        _studySessions.value = emptyList()
+    }
+}

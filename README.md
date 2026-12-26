@@ -1,149 +1,18 @@
-# StudyFlow Mobile 📚
+# StudyFlow Mobile
 
-**StudyFlow Mobile** is a modern, offline-first student productivity app built with **React Native + Expo**.
-It helps students manage classes, assignments, deadlines, and study sessions in one clean mobile experience.
+A **100% offline** native Android study planner built with **Kotlin**, **Jetpack Compose (Material 3)**, and local **SQLite**. No internet permission, no cloud services, no JavaScript runtime.
 
-Designed for speed, simplicity, and real academic use.
+## Features
+- **Offline First**: Zero `INTERNET` permission in `AndroidManifest.xml` — all data lives on-device in `studyflow.db`.
+- **Dashboard**: Greeting, overdue alerts, completion progress, today's classes, local-timezone study streak, reminder lead-time controls, test alarm button, and Light/Dark/System theme switcher.
+- **Tasks**: Search, filter (All / Pending / Done), sort (Due / Priority / Recent), due date picker, priority badges, and overdue highlighting.
+- **Timetable + Excel/CSV/Table Import**: Weekly schedule with NOW/NEXT/DONE status, conflict detection, per-class alarm toggles, and a built-in zero-dependency **`.xlsx` / `.csv` / `.tsv` / pasted-table** importer (supports both row format and grid format).
+- **Reliable Exact Alarms**: Uses `AlarmManager.setExactAndAllowWhileIdle` with `ClassAlarmReceiver`, `TimerAlarmReceiver`, and `BootReceiver` (reschedules on reboot, time, or timezone changes).
+- **Focus Timer**: Pomodoro countdown with presets, background exact alarm completion notification, persistence across app restarts, and session history.
 
----
-
-## ✨ Key Features
-
-### 📅 Planner & Timetable
-
-* Weekly class schedule
-* Monthly planning view
-* Upcoming events tracking
-* Organized academic workflow
-
-### ✅ Assignment Manager
-
-* Add, edit, delete tasks
-* Due date tracking
-* Mark tasks as completed
-* Stay ahead of deadlines
-
-### ⏱️ Study Timer
-
-* Focus timer for study sessions
-* Productivity tracking
-* Better concentration habits
-
-### 🔔 Smart Notifications
-
-* Assignment reminders
-* Upcoming class alerts
-* Daily planning nudges
-
-### 🌙 Theme Support
-
-* Light mode
-* Dark mode
-* Clean modern UI
-
-### 📱 Offline First
-
-No internet required.
-Your data stays available anytime, anywhere.
-
----
-
-## 📸 Screenshots
-
-<div style="display: flex; justify-content: center; gap: 10px;">
-  <img src="https://github.com/user-attachments/assets/0b432c33-504f-4a75-9b21-6ff06f6fc937" width="220">
-  <img src="https://github.com/user-attachments/assets/b73c5c11-0e4c-4199-80c9-29780e976b4c" width="220">
-  <img src="https://github.com/user-attachments/assets/aad0e013-dd2d-4ce4-8cae-75199acd2afb" width="220">
-  <img src="https://github.com/user-attachments/assets/57111809-6d66-451f-a4f1-6e263716c255" width="220">
-</div>
-
-
----
-
-## 📦 Download APK
-
-👉 **Android App (Latest Build):**
-https://expo.dev/accounts/vedantawachar22/projects/StudyFlowMobile/builds/a43d2582-1696-4f91-8360-dda1fe475676
-
-> To install manually, enable **Install from Unknown Sources** on Android if prompted.
-
----
-
-## 🛠️ Tech Stack
-
-* React Native
-* Expo
-* TypeScript
-* AsyncStorage
-* Expo Notifications
-* Expo Router
-
----
-
-## 🚀 Getting Started
-
-### Prerequisites
-
-* Node.js
-* npm or yarn
-* Expo CLI
-
-### Installation
+## Build & Run
+Open this folder in **Android Studio** and press **Run**, or build via Gradle:
 
 ```bash
-git clone https://github.com/Vedant2426/StudyFlow_mobile-application
-cd studyflow-mobile
-npm install
-npx expo start
+JAVA_HOME=/snap/android-studio/current/jbr ./gradlew assembleDebug
 ```
-
----
-
-## 📁 Project Structure
-
-```text
-app/
-components/
-hooks/
-theme/
-assets/
-utils/
-storage/
-```
-
----
-
-## 🎯 Future Improvements
-
-* Cloud Sync
-* Google Sign-In
-* AI Study Assistant
-* Analytics Dashboard
-* Gamification / Streak Rewards
-* Notes & PDF Storage
-
----
-
-## 💼 Why This Project Matters
-
-StudyFlow Mobile demonstrates:
-
-* Mobile App Development
-* React Native Skills
-* TypeScript Usage
-* State Management
-* UI/UX Design
-* Offline Storage Architecture
-* Real Product Thinking
-
----
-
-## 👨‍💻 Developer
-
-Built by **Vedant**
-
----
-
-## 📜 License
-
-This project is open for learning and portfolio purposes.
