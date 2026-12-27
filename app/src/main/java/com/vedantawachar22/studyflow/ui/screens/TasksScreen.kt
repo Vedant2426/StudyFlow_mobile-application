@@ -70,6 +70,7 @@ fun TasksScreen(vm: StudyFlowViewModel) {
     var sort by remember { mutableStateOf(TaskSort.DUE) }
     var showDialog by remember { mutableStateOf(false) }
     var editingTask by remember { mutableStateOf<TaskItem?>(null) }
+    var pendingDelete by remember { mutableStateOf<TaskItem?>(null) }
 
     val filtered = remember(tasks, query, filter, sort) {
         val q = query.trim().lowercase()
@@ -172,7 +173,7 @@ fun TasksScreen(vm: StudyFlowViewModel) {
                                 editingTask = task
                                 showDialog = true
                             },
-                            onDelete = { vm.deleteTask(task.id) }
+                            onDelete = { pendingDelete = task }
                         )
                     }
                 }
@@ -200,6 +201,19 @@ fun TasksScreen(vm: StudyFlowViewModel) {
                 if (saved.id == 0L) vm.addTask(saved) else vm.updateTask(saved)
                 showDialog = false
             }
+        )
+    }
+
+    val taskToDelete = pendingDelete
+    if (taskToDelete != null) {
+        DeleteConfirmationDialog(
+            title = "Delete task?",
+            message = "This permanently deletes \"${taskToDelete.title}\". This cannot be undone.",
+            onConfirm = {
+                pendingDelete = null
+                vm.deleteTask(taskToDelete.id)
+            },
+            onDismiss = { pendingDelete = null }
         )
     }
 }

@@ -35,6 +35,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.StrokeCap
@@ -43,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.vedantawachar22.studyflow.data.StudySession
 import com.vedantawachar22.studyflow.data.StudyTime
 import com.vedantawachar22.studyflow.ui.StudyFlowViewModel
 import com.vedantawachar22.studyflow.ui.theme.EmeraldAccent
@@ -56,6 +60,11 @@ import java.util.Locale
 fun StudyScreen(vm: StudyFlowViewModel) {
     val timer by vm.timer.collectAsStateWithLifecycle()
     val sessions by vm.studySessions.collectAsStateWithLifecycle()
+
+    // Snapshot the exact session IDs covered by the confirmation. A timer finishing
+    // while the dialog is open must not widen the scope of "Delete N".
+    var clearAllTargetIds by remember { mutableStateOf<List<Long>>(emptyList()) }
+    var pendingSessionDelete by remember { mutableStateOf<StudySession?>(null) }
 
     val zone = ZoneId.systemDefault()
     val today = LocalDate.now()
@@ -259,7 +268,7 @@ fun StudyScreen(vm: StudyFlowViewModel) {
             ) {
                 Text("Recent Sessions", style = MaterialTheme.typography.titleMedium)
                 if (sessions.isNotEmpty()) {
-                    TextButton(onClick = { vm.clearStudyHistory() }) {
+                    TextButton(onClick = { clearAllTargetIds = sessions.map { it.id } }) {
                         Text("Clear all")
                     }
                 }
@@ -297,7 +306,7 @@ fun StudyScreen(vm: StudyFlowViewModel) {
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        IconButton(onClick = { vm.deleteStudySession(session.id) }) {
+                        IconButton(onClick = { pendingSessionDelete = session }) {
                             Icon(
                                 Icons.Rounded.Delete,
                                 contentDescription = "Delete session",
@@ -309,5 +318,32 @@ fun StudyScreen(vm: StudyFlowViewModel) {
                 }
             }
         }
+    }
+
+    val clearAllIds = clearAllTargetIds
+    if (clearAllIds.isNotEmpty()) {
+        DeleteConfirmationDialog(
+            title = "Clear all study history?",
+            message = "This permanently deletes all ${clearAllIds.size} study session${if (clearAllIds.size == 1) "" else "s"} shown when you opened this dialog. This cannot be undone.",
+            confirmLabel = "Delete ${clearAllIds.size}",
+            onConfirm = {
+                clearAllTargetIds = emptyList()
+                vm.deleteStudySessions(clearAllIds)
+            },
+            onDismiss = { clearAllTargetIds = emptyList() }
+        )
+    }
+
+    val pendingSession = pendingSessionDelete
+    if (pendingSession != null) {
+        DeleteConfirmationDialog(
+            title = "Delete study session?",
+            message = "This permanently deletes \"${pendingSession.subject}\" (${StudyTime.formatDuration(pendingSession.durationMinutes)}). This cannot be undone.",
+            onConfirm = {
+                pendingSessionDelete = null
+                vm.deleteStudySession(pendingSession.id)
+            },
+            onDismiss = { pendingSessionDelete = null }
+        )
     }
 }

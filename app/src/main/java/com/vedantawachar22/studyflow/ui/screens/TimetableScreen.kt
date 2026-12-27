@@ -72,6 +72,7 @@ fun TimetableScreen(
     var activeDay by remember { mutableIntStateOf(todayDow) }
     var showDialog by remember { mutableStateOf(false) }
     var editingClass by remember { mutableStateOf<ClassSession?>(null) }
+    var pendingDelete by remember { mutableStateOf<ClassSession?>(null) }
 
     val dayClasses = remember(classes, activeDay) {
         classes
@@ -177,7 +178,7 @@ fun TimetableScreen(
                                 showDialog = true
                             },
                             onToggleAlarm = { vm.toggleClassAlarm(cls) },
-                            onDelete = { vm.deleteClass(cls) }
+                            onDelete = { pendingDelete = cls }
                         )
                     }
                 }
@@ -207,6 +208,20 @@ fun TimetableScreen(
                 if (saved.id == 0L) vm.addClass(saved) else vm.updateClass(saved)
                 showDialog = false
             }
+        )
+    }
+
+    val classToDelete = pendingDelete
+    if (classToDelete != null) {
+        val dayLabel = classToDelete.days.firstOrNull()?.let { StudyTime.dayShortLabel(it) }.orEmpty()
+        DeleteConfirmationDialog(
+            title = "Delete class?",
+            message = "This permanently deletes \"${classToDelete.subject}\" ($dayLabel ${StudyTime.formatTimeDisplay(classToDelete.startTime)}) and its alarms. This cannot be undone.",
+            onConfirm = {
+                pendingDelete = null
+                vm.deleteClass(classToDelete)
+            },
+            onDismiss = { pendingDelete = null }
         )
     }
 }

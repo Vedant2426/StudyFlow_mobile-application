@@ -40,6 +40,11 @@ class StudyFlowRepository(context: Context) {
     fun reloadAll() {
         _tasks.value = db.getAllTasks()
         _classes.value = db.getAllClasses()
+        refreshStudySessions()
+    }
+
+    /** Picks up sessions written directly to SQLite by the timer state manager. */
+    fun refreshStudySessions() {
         _studySessions.value = db.getAllStudySessions()
     }
 
@@ -162,7 +167,12 @@ class StudyFlowRepository(context: Context) {
 
     fun deleteStudySession(id: Long) {
         db.deleteStudySession(id)
-        _studySessions.value = db.getAllStudySessions()
+        refreshStudySessions()
+    }
+
+    fun deleteStudySessions(ids: Collection<Long>) {
+        db.deleteStudySessions(ids)
+        refreshStudySessions()
     }
 
     fun clearStudyHistory() {

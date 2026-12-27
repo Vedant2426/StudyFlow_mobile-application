@@ -1,6 +1,7 @@
 package com.vedantawachar22.studyflow.alarm
 
 import android.content.Context
+import com.vedantawachar22.studyflow.StudyFlowApp
 import com.vedantawachar22.studyflow.data.ActiveTimerState
 import com.vedantawachar22.studyflow.data.PreferencesStore
 import com.vedantawachar22.studyflow.data.StudyFlowDatabase
@@ -124,6 +125,7 @@ object TimerStateManager {
         } else null
         if (session != null) {
             StudyFlowDatabase(context).insertStudySession(session)
+            (context.applicationContext as? StudyFlowApp)?.repository?.refreshStudySessions()
         }
         return Completion(isFocus = saved.isFocus, subject = saved.subject, loggedSession = session)
     }

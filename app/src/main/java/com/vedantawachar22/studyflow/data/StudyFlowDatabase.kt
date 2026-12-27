@@ -233,6 +233,23 @@ class StudyFlowDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, n
         writableDatabase.delete(TABLE_STUDY_SESSIONS, "id = ?", arrayOf(id.toString()))
     }
 
+    /** Deletes exactly the given session IDs in a single transaction (chunked for SQLite's variable limit). */
+    fun deleteStudySessions(ids: Collection<Long>) {
+        if (ids.isEmpty()) return
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            ids.distinct().chunked(500) { chunk ->
+                val placeholders = chunk.joinToString(",") { "?" }
+                val args = chunk.map { it.toString() }.toTypedArray()
+                db.delete(TABLE_STUDY_SESSIONS, "id IN ($placeholders)", args)
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
     fun clearStudyHistory() {
         writableDatabase.delete(TABLE_STUDY_SESSIONS, null, null)
     }

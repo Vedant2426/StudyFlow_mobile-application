@@ -294,6 +294,7 @@ class StudyFlowViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun deleteStudySession(id: Long) = repo.deleteStudySession(id)
+    fun deleteStudySessions(ids: List<Long>) = repo.deleteStudySessions(ids)
     fun clearStudyHistory() = repo.clearStudyHistory()
 
     private fun startTicker() {
@@ -308,6 +309,7 @@ class StudyFlowViewModel(application: Application) : AndroidViewModel(applicatio
                     if (completion != null) {
                         TimerStateManager.showCompletionNotification(app, completion)
                     }
+                    repo.refreshStudySessions()
                     _timer.value = defaultTimer()
                     break
                 }
