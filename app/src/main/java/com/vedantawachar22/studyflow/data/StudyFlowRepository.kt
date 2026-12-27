@@ -27,6 +27,15 @@ class StudyFlowRepository(context: Context) {
     private val _studySessions = MutableStateFlow<List<StudySession>>(emptyList())
     val studySessions: StateFlow<List<StudySession>> = _studySessions.asStateFlow()
 
+    private val _projects = MutableStateFlow<List<Project>>(emptyList())
+    val projects: StateFlow<List<Project>> = _projects.asStateFlow()
+
+    private val _achievements = MutableStateFlow<List<Achievement>>(emptyList())
+    val achievements: StateFlow<List<Achievement>> = _achievements.asStateFlow()
+
+    private val _workSessions = MutableStateFlow<List<WorkSession>>(emptyList())
+    val workSessions: StateFlow<List<WorkSession>> = _workSessions.asStateFlow()
+
     private val _themeMode = MutableStateFlow(prefs.getThemeMode())
     val themeMode: StateFlow<ThemeMode> = _themeMode.asStateFlow()
 
@@ -41,11 +50,18 @@ class StudyFlowRepository(context: Context) {
         _tasks.value = db.getAllTasks()
         _classes.value = db.getAllClasses()
         refreshStudySessions()
+        refreshWorkspace()
     }
 
     /** Picks up sessions written directly to SQLite by the timer state manager. */
     fun refreshStudySessions() {
         _studySessions.value = db.getAllStudySessions()
+    }
+
+    private fun refreshWorkspace() {
+        _projects.value = db.getAllProjects()
+        _achievements.value = db.getAllAchievements()
+        _workSessions.value = db.getAllWorkSessions()
     }
 
     // ---- Theme & Settings ----
@@ -178,5 +194,80 @@ class StudyFlowRepository(context: Context) {
     fun clearStudyHistory() {
         db.clearStudyHistory()
         _studySessions.value = emptyList()
+    }
+
+    // ---- Projects, achievements & work sessions ----
+
+    fun addProject(project: Project): Long {
+        val id = db.insertProject(project)
+        refreshWorkspace()
+        return id
+    }
+
+    fun updateProject(project: Project) {
+        db.updateProject(project)
+        refreshWorkspace()
+    }
+
+    fun renameProject(id: Long, newName: String) {
+        db.renameProject(id, newName)
+        refreshWorkspace()
+    }
+
+    fun setProjectArchived(id: Long, archived: Boolean) {
+        db.setProjectArchived(id, archived)
+        refreshWorkspace()
+    }
+
+    fun getProject(id: Long): Project? = db.getProject(id)
+
+    fun searchProjects(query: String, includeArchived: Boolean = false): List<Project> =
+        db.searchProjects(query, includeArchived)
+
+    fun addAchievement(achievement: Achievement): Long {
+        val id = db.insertAchievement(achievement)
+        refreshWorkspace()
+        return id
+    }
+
+    fun updateAchievement(achievement: Achievement) {
+        db.updateAchievement(achievement)
+        refreshWorkspace()
+    }
+
+    fun deleteAchievement(id: Long) {
+        db.deleteAchievement(id)
+        refreshWorkspace()
+    }
+
+    fun getAchievementsForProject(projectId: Long): List<Achievement> =
+        db.getAllAchievements(projectId)
+
+    fun logWorkSession(session: WorkSession): Long {
+        val id = db.insertWorkSession(session)
+        refreshWorkspace()
+        return id
+    }
+
+    fun deleteWorkSession(id: Long) {
+        db.deleteWorkSession(id)
+        refreshWorkspace()
+    }
+
+    fun getWorkSessionsForProject(projectId: Long): List<WorkSession> =
+        db.getAllWorkSessions(projectId)
+
+    /** Most recently active non-archived project, with its last session and session count. */
+    fun continueProject(): ContinueProject? {
+        val active = db.getAllProjects(includeArchived = false)
+        if (active.isEmpty()) return null
+        val byProject = db.getAllWorkSessions().groupBy { it.projectId }
+        val chosen = active.maxWithOrNull(
+            compareBy<Project> { p -> byProject[p.id]?.maxOfOrNull { it.startedAtMs } ?: Long.MIN_VALUE }
+                .thenBy { it.updatedAt }
+                .thenBy { it.id }
+        ) ?: return null
+        val sessions = byProject[chosen.id].orEmpty()
+        return ContinueProject(chosen, sessions.firstOrNull(), sessions.size)
     }
 }

@@ -61,6 +61,82 @@ data class StudySession(
     val durationMinutes: Int
 )
 
+/** Public portfolio fields only — never includes private notes, blockers, or work history. */
+data class PortfolioProjectFields(
+    val name: String,
+    val summary: String,
+    val stack: String,
+    val contribution: String,
+    val githubUrl: String,
+    val liveUrl: String
+)
+
+data class Project(
+    val id: Long = 0,
+    val name: String,
+    val summary: String = "",
+    val stack: String = "",
+    val contribution: String = "",
+    val githubUrl: String = "",
+    val liveUrl: String = "",
+    val privateNotes: String = "",
+    val blocker: String = "",
+    val blockerAudioPath: String = "",
+    val nextAction: String = "",
+    val isPrivateDraft: Boolean = true,
+    val isArchived: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+) {
+    fun portfolioFields(): PortfolioProjectFields = PortfolioProjectFields(
+        name = name,
+        summary = summary,
+        stack = stack,
+        contribution = contribution,
+        githubUrl = githubUrl,
+        liveUrl = liveUrl
+    )
+}
+
+data class Achievement(
+    val id: Long = 0,
+    val projectId: Long,
+    val title: String,
+    val details: String = "",
+    val achievedAt: Long = System.currentTimeMillis(),
+    val isPrivateDraft: Boolean = true,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+) {
+    fun portfolioFields(): PortfolioAchievementFields = PortfolioAchievementFields(
+        title = title,
+        details = details,
+        achievedAt = achievedAt
+    )
+}
+
+data class PortfolioAchievementFields(
+    val title: String,
+    val details: String,
+    val achievedAt: Long
+)
+
+data class WorkSession(
+    val id: Long = 0,
+    val projectId: Long,
+    val startedAtMs: Long,
+    val endedAtMs: Long,
+    val durationMinutes: Int,
+    val note: String = "",
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+data class ContinueProject(
+    val project: Project,
+    val lastSession: WorkSession?,
+    val sessionCount: Int
+)
+
 data class ActiveTimerState(
     val isFocus: Boolean,
     val isRunning: Boolean,
