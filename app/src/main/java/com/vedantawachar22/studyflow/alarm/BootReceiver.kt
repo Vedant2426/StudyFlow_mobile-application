@@ -13,6 +13,7 @@ class BootReceiver : BroadcastReceiver() {
             action == Intent.ACTION_BOOT_COMPLETED ||
             action == Intent.ACTION_TIME_CHANGED ||
             action == Intent.ACTION_TIMEZONE_CHANGED ||
+            action == Intent.ACTION_MY_PACKAGE_REPLACED ||
             action == "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"
         ) {
             AlarmScheduler.createNotificationChannels(context)
@@ -22,6 +23,10 @@ class BootReceiver : BroadcastReceiver() {
                 if (cls.alarmEnabled) {
                     AlarmScheduler.scheduleClassAlarms(context, cls, lead)
                 }
+            }
+            val (_, completion) = TimerStateManager.reconcile(context)
+            if (completion != null) {
+                TimerStateManager.showCompletionNotification(context, completion)
             }
         }
     }

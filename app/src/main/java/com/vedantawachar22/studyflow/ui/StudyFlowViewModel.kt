@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.vedantawachar22.studyflow.StudyFlowApp
 import com.vedantawachar22.studyflow.alarm.AlarmScheduler
+import com.vedantawachar22.studyflow.alarm.TimerStateManager
 import com.vedantawachar22.studyflow.data.ActiveTimerState
 import com.vedantawachar22.studyflow.data.ClassImportResult
 import com.vedantawachar22.studyflow.data.ClassSession
@@ -13,6 +14,7 @@ import com.vedantawachar22.studyflow.data.ParsedClassRow
 import com.vedantawachar22.studyflow.data.StudySession
 import com.vedantawachar22.studyflow.data.TaskItem
 import com.vedantawachar22.studyflow.data.ThemeMode
+import com.vedantawachar22.studyflow.data.TimerSettings
 import com.vedantawachar22.studyflow.importer.TimetableTableParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -22,8 +24,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.math.max
-import kotlin.math.roundToInt
 
 data class ImportPreviewUiState(
     val sourceName: String = "",
@@ -57,42 +57,41 @@ class StudyFlowViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     private fun loadInitialTimer(): ActiveTimerState {
-        val saved = repo.prefs.getActiveTimer()
-        if (saved != null && saved.isRunning && !saved.isPaused) {
-            val left = ((saved.endsAtMillis - System.currentTimeMillis()) / 1000L).toInt()
-            if (left <= 0) {
-                // Finished while closed
-                if (saved.isFocus) {
-                    val mins = max(1, (saved.totalSeconds / 60f).roundToInt())
-                    repo.addStudySession(
-                        StudySession(
-                            subject = saved.subject.ifBlank { "Focus Session" },
-                            startTimeMillis = saved.startedAtMillis,
-                            endTimeMillis = saved.endsAtMillis,
-                            durationMinutes = mins
-                        )
-                    )
-                }
-                repo.prefs.saveActiveTimer(null)
-                return defaultTimer(saved.focusMinutes, saved.breakMinutes)
-            }
-            return saved.copy(remainingSeconds = left)
+        val (state, completion) = TimerStateManager.reconcile(app)
+        if (completion != null) {
+            TimerStateManager.showCompletionNotification(app, completion)
         }
-        return saved ?: defaultTimer(25, 5)
+        return state
     }
 
-    private fun defaultTimer(focusMin: Int, breakMin: Int): ActiveTimerState = ActiveTimerState(
-        isFocus = true,
-        isRunning = false,
-        isPaused = false,
-        subject = "",
-        focusMinutes = focusMin,
-        breakMinutes = breakMin,
-        totalSeconds = focusMin * 60,
-        remainingSeconds = focusMin * 60,
-        endsAtMillis = 0L,
-        startedAtMillis = 0L
-    )
+    private fun defaultTimer(): ActiveTimerState {
+        val settings = repo.prefs.getTimerSettings()
+        val total = settings.focusMinutes * 60
+        return ActiveTimerState(
+            isFocus = true,
+            isRunning = false,
+            isPaused = false,
+            subject = settings.subject,
+            focusMinutes = settings.focusMinutes,
+            breakMinutes = settings.breakMinutes,
+            totalSeconds = total,
+            remainingSeconds = total,
+            endsAtMillis = 0L,
+            startedAtMillis = 0L
+        )
+    }
+
+    private fun persistTimerSettings() {
+        val cur = _timer.value
+        repo.prefs.saveTimerSettings(
+            TimerSettings(
+                isFocus = cur.isFocus,
+                subject = cur.subject,
+                focusMinutes = cur.focusMinutes,
+                breakMinutes = cur.breakMinutes
+            )
+        )
+    }
 
     // ---- Theme & Settings ----
 
@@ -196,6 +195,7 @@ class StudyFlowViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun updateTimerSubject(subject: String) {
         _timer.value = _timer.value.copy(subject = subject)
+        persistTimerSettings()
         if (_timer.value.isRunning) repo.prefs.saveActiveTimer(_timer.value)
     }
 
@@ -207,6 +207,7 @@ class StudyFlowViewModel(application: Application) : AndroidViewModel(applicatio
             totalSeconds = mins * 60,
             remainingSeconds = mins * 60
         )
+        persistTimerSettings()
     }
 
     fun setFocusPreset(minutes: Int) {
@@ -217,6 +218,7 @@ class StudyFlowViewModel(application: Application) : AndroidViewModel(applicatio
             totalSeconds = total,
             remainingSeconds = if (_timer.value.isFocus) total else _timer.value.remainingSeconds
         )
+        persistTimerSettings()
     }
 
     fun setBreakPreset(minutes: Int) {
@@ -227,17 +229,25 @@ class StudyFlowViewModel(application: Application) : AndroidViewModel(applicatio
             totalSeconds = total,
             remainingSeconds = if (!_timer.value.isFocus) total else _timer.value.remainingSeconds
         )
+        persistTimerSettings()
     }
 
     fun startOrResumeTimer() {
         val cur = _timer.value
         val now = System.currentTimeMillis()
-        val endsAt = now + cur.remainingSeconds * 1000L
+        val remaining = if (cur.isRunning && !cur.isPaused) {
+            TimerStateManager.remainingSeconds(cur, now)
+        } else {
+            cur.remainingSeconds
+        }
+        val startedAt = now - (cur.totalSeconds - remaining) * 1000L
+        val endsAt = now + remaining * 1000L
         val next = cur.copy(
             isRunning = true,
             isPaused = false,
-            endsAtMillis = endsAt,
-            startedAtMillis = if (cur.isRunning) cur.startedAtMillis else now
+            remainingSeconds = remaining,
+            startedAtMillis = startedAt,
+            endsAtMillis = endsAt
         )
         _timer.value = next
         repo.prefs.saveActiveTimer(next)
@@ -248,7 +258,15 @@ class StudyFlowViewModel(application: Application) : AndroidViewModel(applicatio
     fun pauseTimer() {
         timerJob?.cancel()
         AlarmScheduler.cancelTimerAlarm(app)
-        val next = _timer.value.copy(isPaused = true)
+        val cur = _timer.value
+        val now = System.currentTimeMillis()
+        val remaining = TimerStateManager.remainingSeconds(cur, now).coerceAtLeast(1)
+        val next = cur.copy(
+            isPaused = true,
+            remainingSeconds = remaining,
+            startedAtMillis = now - (cur.totalSeconds - remaining) * 1000L,
+            endsAtMillis = now + remaining * 1000L
+        )
         _timer.value = next
         repo.prefs.saveActiveTimer(next)
     }
@@ -258,8 +276,8 @@ class StudyFlowViewModel(application: Application) : AndroidViewModel(applicatio
         AlarmScheduler.cancelTimerAlarm(app)
         val cur = _timer.value
         if (cur.isRunning && cur.isFocus) {
-            val elapsedSec = cur.totalSeconds - cur.remainingSeconds
-            val mins = elapsedSec / 60
+            val remaining = if (cur.isPaused) cur.remainingSeconds else TimerStateManager.remainingSeconds(cur)
+            val mins = (cur.totalSeconds - remaining) / 60
             if (mins >= 1) {
                 repo.addStudySession(
                     StudySession(
@@ -272,7 +290,7 @@ class StudyFlowViewModel(application: Application) : AndroidViewModel(applicatio
             }
         }
         repo.prefs.saveActiveTimer(null)
-        _timer.value = defaultTimer(cur.focusMinutes, cur.breakMinutes)
+        _timer.value = defaultTimer()
     }
 
     fun deleteStudySession(id: Long) = repo.deleteStudySession(id)
@@ -284,31 +302,17 @@ class StudyFlowViewModel(application: Application) : AndroidViewModel(applicatio
             while (true) {
                 val cur = _timer.value
                 if (!cur.isRunning || cur.isPaused) break
-                val left = ((cur.endsAtMillis - System.currentTimeMillis()) / 1000L).toInt().coerceAtLeast(0)
-                _timer.value = cur.copy(remainingSeconds = left)
+                val left = TimerStateManager.remainingSeconds(cur)
                 if (left <= 0) {
-                    AlarmScheduler.cancelTimerAlarm(app)
-                    if (cur.isFocus) {
-                        val mins = max(1, (cur.totalSeconds / 60f).roundToInt())
-                        repo.addStudySession(
-                            StudySession(
-                                subject = cur.subject.ifBlank { "Focus Session" },
-                                startTimeMillis = cur.startedAtMillis,
-                                endTimeMillis = System.currentTimeMillis(),
-                                durationMinutes = mins
-                            )
-                        )
+                    val completion = TimerStateManager.complete(app)
+                    if (completion != null) {
+                        TimerStateManager.showCompletionNotification(app, completion)
                     }
-                    AlarmScheduler.showNotification(
-                        context = app,
-                        channelId = AlarmScheduler.CHANNEL_TIMER,
-                        notificationId = 999_002,
-                        title = if (cur.isFocus) "Focus session complete" else "Break is over",
-                        body = if (cur.isFocus) "Logged \"${cur.subject.ifBlank { "Focus Session" }}\"." else "Ready for your next block?"
-                    )
-                    repo.prefs.saveActiveTimer(null)
-                    _timer.value = defaultTimer(cur.focusMinutes, cur.breakMinutes)
+                    _timer.value = defaultTimer()
                     break
+                }
+                if (left != cur.remainingSeconds) {
+                    _timer.value = cur.copy(remainingSeconds = left)
                 }
                 delay(500L)
             }

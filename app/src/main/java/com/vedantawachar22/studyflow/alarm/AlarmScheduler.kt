@@ -268,8 +268,11 @@ object AlarmScheduler {
             .setContentIntent(contentPi)
             .build()
 
-        runCatching {
-            NotificationManagerCompat.from(context).notify(notificationId, notification)
+        val manager = NotificationManagerCompat.from(context)
+        if (manager.areNotificationsEnabled()) {
+            runCatching {
+                manager.notify(notificationId, notification)
+            }
         }
     }
 
