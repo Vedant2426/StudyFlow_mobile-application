@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.vedantawachar22.studyflow.StudyFlowApp
 import com.vedantawachar22.studyflow.alarm.AlarmScheduler
 import com.vedantawachar22.studyflow.data.ActiveTimerState
+import com.vedantawachar22.studyflow.data.ClassImportResult
 import com.vedantawachar22.studyflow.data.ClassSession
 import com.vedantawachar22.studyflow.data.ParsedClassRow
 import com.vedantawachar22.studyflow.data.StudySession
@@ -172,7 +173,7 @@ class StudyFlowViewModel(application: Application) : AndroidViewModel(applicatio
         _importState.value = ImportPreviewUiState()
     }
 
-    fun commitImport(selectedRows: List<ParsedClassRow>, replaceExisting: Boolean): Int {
+    fun commitImport(selectedRows: List<ParsedClassRow>, replaceExisting: Boolean): ClassImportResult {
         val sessions = selectedRows.map { r ->
             ClassSession(
                 subject = r.subject,
@@ -184,9 +185,11 @@ class StudyFlowViewModel(application: Application) : AndroidViewModel(applicatio
                 alarmEnabled = true
             )
         }
-        repo.importClasses(sessions, replaceExisting)
-        _importState.value = ImportPreviewUiState()
-        return sessions.size
+        val result = repo.importClasses(sessions, replaceExisting)
+        if (result.success) {
+            _importState.value = ImportPreviewUiState()
+        }
+        return result
     }
 
     // ---- Study Timer ----

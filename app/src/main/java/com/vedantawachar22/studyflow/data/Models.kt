@@ -43,7 +43,15 @@ data class ClassSession(
     val room: String = "",
     val batch: String = "",
     val alarmEnabled: Boolean = true
-)
+) {
+    fun isValid(): Boolean {
+        if (subject.isBlank()) return false
+        if (days.isEmpty() || days.any { it !in 1..7 }) return false
+        val start = StudyTime.toMinutesOfDay(startTime) ?: return false
+        val end = endTime?.takeIf { it.isNotBlank() }?.let { StudyTime.toMinutesOfDay(it) ?: return false }
+        return end == null || end > start
+    }
+}
 
 data class StudySession(
     val id: Long = 0,

@@ -6,6 +6,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+data class ClassImportResult(
+    val savedCount: Int = 0,
+    val skippedCount: Int = 0,
+    val replacedCount: Int = 0,
+    val success: Boolean = true
+)
+
 class StudyFlowRepository(context: Context) {
     private val appContext = context.applicationContext
     private val db = StudyFlowDatabase(appContext)
@@ -80,19 +87,35 @@ class StudyFlowRepository(context: Context) {
         AlarmScheduler.scheduleClassAlarms(appContext, saved, _leadMinutes.value)
     }
 
-    fun importClasses(classesToImport: List<ClassSession>, replaceExisting: Boolean) {
-        if (replaceExisting) {
-            for (old in _classes.value) {
-                AlarmScheduler.cancelClassAlarms(appContext, old)
-            }
-            db.clearAllClasses()
+    fun importClasses(classesToImport: List<ClassSession>, replaceExisting: Boolean): ClassImportResult {
+        val valid = classesToImport.filter { it.isValid() }
+        val skipped = classesToImport.size - valid.size
+        if (valid.isEmpty()) {
+            return ClassImportResult(skippedCount = skipped, success = false)
         }
-        val ids = db.insertClassesBatch(classesToImport)
-        classesToImport.forEachIndexed { index, cls ->
-            val saved = cls.copy(id = ids[index])
-            AlarmScheduler.scheduleClassAlarms(appContext, saved, _leadMinutes.value)
+
+        val previous = if (replaceExisting) db.getAllClasses() else emptyList()
+        // Persist atomically before touching alarms: any failure leaves the old
+        // timetable (and its alarms) completely intact.
+        val ids = if (replaceExisting) db.replaceClasses(valid) else db.insertClassesBatch(valid)
+        if (ids == null || ids.size != valid.size) {
+            _classes.value = db.getAllClasses()
+            return ClassImportResult(skippedCount = skipped, replacedCount = previous.size, success = false)
+        }
+
+        for (old in previous) {
+            AlarmScheduler.cancelClassAlarms(appContext, old)
+        }
+        valid.forEachIndexed { index, cls ->
+            AlarmScheduler.scheduleClassAlarms(appContext, cls.copy(id = ids[index]), _leadMinutes.value)
         }
         _classes.value = db.getAllClasses()
+        return ClassImportResult(
+            savedCount = valid.size,
+            skippedCount = skipped,
+            replacedCount = previous.size,
+            success = true
+        )
     }
 
     fun updateClass(cls: ClassSession) {

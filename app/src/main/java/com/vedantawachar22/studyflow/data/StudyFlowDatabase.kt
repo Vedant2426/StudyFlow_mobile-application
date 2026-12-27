@@ -131,35 +131,22 @@ class StudyFlowDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, n
         return list
     }
 
-    fun insertClass(cls: ClassSession): Long {
-        val values = ContentValues().apply {
-            put("subject", cls.subject.trim())
-            put("days", cls.days.distinct().sorted().joinToString(","))
-            put("start_time", cls.startTime.trim())
-            if (cls.endTime.isNullOrBlank()) putNull("end_time") else put("end_time", cls.endTime.trim())
-            put("room", cls.room.trim())
-            put("batch", cls.batch.trim())
-            put("alarm_enabled", if (cls.alarmEnabled) 1 else 0)
-        }
-        return writableDatabase.insert(TABLE_CLASSES, null, values)
-    }
+    fun insertClass(cls: ClassSession): Long =
+        writableDatabase.insert(TABLE_CLASSES, null, classValues(cls))
 
-    fun insertClassesBatch(classes: List<ClassSession>): List<Long> {
+    /**
+     * Inserts all classes in one transaction. Returns null (rolling back every insert)
+     * if any row fails, so partial imports never reach the database.
+     */
+    fun insertClassesBatch(classes: List<ClassSession>): List<Long>? {
         val ids = mutableListOf<Long>()
         val db = writableDatabase
         db.beginTransaction()
         try {
             for (cls in classes) {
-                val values = ContentValues().apply {
-                    put("subject", cls.subject.trim())
-                    put("days", cls.days.distinct().sorted().joinToString(","))
-                    put("start_time", cls.startTime.trim())
-                    if (cls.endTime.isNullOrBlank()) putNull("end_time") else put("end_time", cls.endTime.trim())
-                    put("room", cls.room.trim())
-                    put("batch", cls.batch.trim())
-                    put("alarm_enabled", if (cls.alarmEnabled) 1 else 0)
-                }
-                ids.add(db.insert(TABLE_CLASSES, null, values))
+                val id = db.insert(TABLE_CLASSES, null, classValues(cls))
+                if (id < 0L) return null
+                ids.add(id)
             }
             db.setTransactionSuccessful()
         } finally {
@@ -168,17 +155,40 @@ class StudyFlowDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, n
         return ids
     }
 
-    fun updateClass(cls: ClassSession) {
-        val values = ContentValues().apply {
-            put("subject", cls.subject.trim())
-            put("days", cls.days.distinct().sorted().joinToString(","))
-            put("start_time", cls.startTime.trim())
-            if (cls.endTime.isNullOrBlank()) putNull("end_time") else put("end_time", cls.endTime.trim())
-            put("room", cls.room.trim())
-            put("batch", cls.batch.trim())
-            put("alarm_enabled", if (cls.alarmEnabled) 1 else 0)
+    /**
+     * Atomically swaps the whole timetable. If any insert fails, the transaction rolls
+     * back and every previously saved class remains intact with its original ID.
+     */
+    fun replaceClasses(classes: List<ClassSession>): List<Long>? {
+        val ids = mutableListOf<Long>()
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete(TABLE_CLASSES, null, null)
+            for (cls in classes) {
+                val id = db.insert(TABLE_CLASSES, null, classValues(cls))
+                if (id < 0L) return null
+                ids.add(id)
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
         }
-        writableDatabase.update(TABLE_CLASSES, values, "id = ?", arrayOf(cls.id.toString()))
+        return ids
+    }
+
+    private fun classValues(cls: ClassSession): ContentValues = ContentValues().apply {
+        put("subject", cls.subject.trim())
+        put("days", cls.days.distinct().sorted().joinToString(","))
+        put("start_time", cls.startTime.trim())
+        if (cls.endTime.isNullOrBlank()) putNull("end_time") else put("end_time", cls.endTime.trim())
+        put("room", cls.room.trim())
+        put("batch", cls.batch.trim())
+        put("alarm_enabled", if (cls.alarmEnabled) 1 else 0)
+    }
+
+    fun updateClass(cls: ClassSession) {
+        writableDatabase.update(TABLE_CLASSES, classValues(cls), "id = ?", arrayOf(cls.id.toString()))
     }
 
     fun deleteClass(id: Long) {

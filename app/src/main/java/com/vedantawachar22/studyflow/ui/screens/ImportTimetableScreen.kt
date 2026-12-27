@@ -1,5 +1,6 @@
 package com.vedantawachar22.studyflow.ui.screens
 
+import android.content.Context
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -25,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.UploadFile
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -52,6 +54,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.vedantawachar22.studyflow.alarm.AlarmScheduler
+import com.vedantawachar22.studyflow.data.ClassImportResult
 import com.vedantawachar22.studyflow.data.StudyTime
 import com.vedantawachar22.studyflow.ui.StudyFlowViewModel
 
@@ -63,10 +67,12 @@ fun ImportTimetableScreen(
 ) {
     val context = LocalContext.current
     val state by vm.importState.collectAsStateWithLifecycle()
+    val existingClasses by vm.classes.collectAsStateWithLifecycle()
 
     var pastedTable by remember { mutableStateOf("") }
     var replaceExisting by remember { mutableStateOf(false) }
     var selectedBatch by remember { mutableStateOf<String?>(null) }
+    var showReplaceConfirm by remember { mutableStateOf(false) }
 
     val filePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -269,7 +275,16 @@ fun ImportTimetableScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Replace existing timetable", style = MaterialTheme.typography.bodyMedium)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Replace existing timetable", style = MaterialTheme.typography.bodyMedium)
+                        if (replaceExisting) {
+                            Text(
+                                "Removes all saved classes across every batch, not just the filtered view.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                     Switch(checked = replaceExisting, onCheckedChange = { replaceExisting = it })
                 }
 
@@ -336,14 +351,14 @@ fun ImportTimetableScreen(
                     }
                     Button(
                         onClick = {
-                            val toImport = visibleRows.filter { it.selected }
-                            val count = vm.commitImport(toImport, replaceExisting)
-                            Toast.makeText(
-                                context,
-                                "Saved $count classes and scheduled alarms!",
-                                Toast.LENGTH_LONG
-                            ).show()
-                            onClose()
+                            if (replaceExisting) {
+                                showReplaceConfirm = true
+                            } else {
+                                val toImport = visibleRows.filter { it.selected }
+                                val result = vm.commitImport(toImport, replaceExisting = false)
+                                showImportResult(result, context)
+                                if (result.success) onClose()
+                            }
                         },
                         enabled = selectedCount > 0,
                         modifier = Modifier.weight(1.5f)
@@ -354,4 +369,56 @@ fun ImportTimetableScreen(
             }
         }
     }
+
+    if (showReplaceConfirm) {
+        AlertDialog(
+            onDismissRequest = { showReplaceConfirm = false },
+            title = { Text("Replace existing timetable?") },
+            text = {
+                Text(
+                    "This deletes all ${existingClasses.size} saved classes and saves " +
+                        "${visibleRows.count { it.selected }} selected rows. " +
+                        "Tasks, study history and settings are not affected."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showReplaceConfirm = false
+                        val toImport = visibleRows.filter { it.selected }
+                        val result = vm.commitImport(toImport, replaceExisting = true)
+                        showImportResult(result, context)
+                        if (result.success) onClose()
+                    }
+                ) {
+                    Text("Replace")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showReplaceConfirm = false }) { Text("Cancel") }
+            }
+        )
+    }
+}
+
+private fun showImportResult(result: ClassImportResult, context: Context) {
+    val message = if (!result.success) {
+        val skipped = if (result.skippedCount > 0) {
+            " (${result.skippedCount} invalid row${if (result.skippedCount == 1) "" else "s"} skipped)"
+        } else ""
+        "Could not save timetable$skipped. Existing classes were preserved."
+    } else {
+        buildString {
+            append("Saved ${result.savedCount} class${if (result.savedCount == 1) "" else "es"}")
+            if (result.replacedCount > 0) append(" and replaced ${result.replacedCount}")
+            if (result.skippedCount > 0) {
+                append(" (${result.skippedCount} invalid row${if (result.skippedCount == 1) "" else "s"} skipped)")
+            }
+            if (!AlarmScheduler.canScheduleExactAlarms(context)) {
+                append(". Exact alarm permission is off; reminders may be delayed")
+            }
+            append('.')
+        }
+    }
+    Toast.makeText(context, message, Toast.LENGTH_LONG).show()
 }
